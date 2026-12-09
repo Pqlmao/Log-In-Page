@@ -42,6 +42,17 @@ export async function login(credentials) {
   return { user: data.user, token: data.token };
 }
 
+export function register(credentials) {
+  return request("/auth/register", {
+    method: "POST",
+    body: JSON.stringify(credentials),
+  });
+}
+
+export function exchangeOAuth(provider) {
+  return request(`/auth/${provider}/exchange`, { method: "POST" });
+}
+
 export function logout(token) {
   return request("/auth/logout", {
     method: "POST",

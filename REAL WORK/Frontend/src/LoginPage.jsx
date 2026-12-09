@@ -1,4 +1,47 @@
-const LoginPage = ({ onLogin, error, isLoading }) => {
+import { useState } from "react";
+import { register } from "./api";
+
+const registrationFields = [
+  { name: "name", label: "Nama", type: "text", autoComplete: "name", maxLength: 80 },
+  { name: "email", label: "Email", type: "email", autoComplete: "email", maxLength: 254 },
+  { name: "password", label: "Kata sandi", type: "password", autoComplete: "new-password", minLength: 8 },
+  { name: "confirmation", label: "Konfirmasi kata sandi", type: "password", autoComplete: "new-password", minLength: 8 },
+];
+
+const LoginPage = ({ onLogin, error, isLoading, canRegister, onOAuthLogin }) => {
+  const [showRegistration, setShowRegistration] = useState(false);
+  const [registeredEmail, setRegisteredEmail] = useState("");
+  const [registrationError, setRegistrationError] = useState("");
+  const [isRegistering, setIsRegistering] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+
+  async function handleRegistration(event) {
+    event.preventDefault();
+    const { name, email, password, confirmation } = Object.fromEntries(
+      new FormData(event.currentTarget),
+    );
+    if (password !== confirmation) {
+      setRegistrationError("Konfirmasi kata sandi belum cocok.");
+      return;
+    }
+
+    setRegistrationError("");
+    setIsRegistering(true);
+    try {
+      const account = await register({ name, email, password });
+      setRegisteredEmail(account.email);
+      setShowRegistration(false);
+    } catch (registrationFailure) {
+      setRegistrationError(
+        registrationFailure instanceof TypeError
+          ? "Tidak dapat terhubung ke server. Coba lagi."
+          : registrationFailure.message,
+      );
+    } finally {
+      setIsRegistering(false);
+    }
+  }
+
   return (
     <div className="relative min-h-screen flex items-center justify-center bg-[#0B0E14] overflow-hidden font-sans">
       {/* Background Glow Effects */}
@@ -8,6 +51,44 @@ const LoginPage = ({ onLogin, error, isLoading }) => {
 
       {/* Login Card */}
       <div className="relative z-10 w-full max-w-[400px] bg-[#151923] rounded-2xl border border-gray-800/50 shadow-2xl p-8">
+        {showRegistration ? (
+          <>
+            <h1 className="mb-6 text-center text-xl font-semibold text-white">Daftar Gratis</h1>
+            <form className="space-y-4" onSubmit={handleRegistration}>
+              {registrationFields.map(({ name, label, ...inputProps }) => (
+                <label key={name} className="block text-sm text-gray-300">
+                  {label}
+                  <input
+                    {...inputProps}
+                    name={name}
+                    required
+                    className="mt-1 block w-full rounded-lg border border-gray-700 bg-[#1A1F2C] px-3 py-2 text-white focus:border-indigo-500"
+                  />
+                </label>
+              ))}
+              <p className="text-xs text-gray-400">Gunakan minimal 8 karakter untuk kata sandi.</p>
+              {registrationError && (
+                <p className="text-sm text-red-400" role="alert">{registrationError}</p>
+              )}
+              <button
+                type="submit"
+                disabled={isRegistering}
+                className="w-full rounded-lg bg-indigo-600 py-3 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-60"
+              >
+                {isRegistering ? "Mendaftarkan akun..." : "Buat akun"}
+              </button>
+              <button
+                type="button"
+                disabled={isRegistering}
+                className="w-full text-sm text-gray-300 hover:text-white disabled:opacity-60"
+                onClick={() => setShowRegistration(false)}
+              >
+                Kembali ke login
+              </button>
+            </form>
+          </>
+        ) : (
+          <>
         {/* Header Section */}
         <div className="text-center mb-8">
           <div className="flex justify-center items-center gap-1 mb-6">
@@ -27,6 +108,11 @@ const LoginPage = ({ onLogin, error, isLoading }) => {
           </p>
         </div>
 
+        {registeredEmail && (
+          <p className="mb-4 text-sm text-green-300" role="status">
+            Akun berhasil dibuat. Silakan masuk dengan kata sandi Anda.
+          </p>
+        )}
         {/* Form Section */}
         <form
           className="space-y-5"
@@ -68,6 +154,7 @@ const LoginPage = ({ onLogin, error, isLoading }) => {
                 type="email"
                 id="email"
                 name="email"
+                defaultValue={registeredEmail}
                 autoComplete="email"
                 required
                 placeholder="Masukkan email Anda"
@@ -110,7 +197,7 @@ const LoginPage = ({ onLogin, error, isLoading }) => {
                 </svg>
               </div>
               <input
-                type="password"
+                type={showPassword ? "text" : "password"}
                 id="password"
                 name="password"
                 autoComplete="current-password"
@@ -120,6 +207,9 @@ const LoginPage = ({ onLogin, error, isLoading }) => {
               />
               <button
                 type="button"
+                aria-controls="password"
+                aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+                onClick={() => setShowPassword((visible) => !visible)}
                 className="absolute right-3 text-gray-500 hover:text-gray-300 transition-colors"
               >
                 <svg
@@ -129,6 +219,7 @@ const LoginPage = ({ onLogin, error, isLoading }) => {
                   viewBox="0 0 24 24"
                   stroke="currentColor"
                   strokeWidth={1.5}
+                  aria-hidden="true"
                 >
                   <path
                     strokeLinecap="round"
@@ -140,6 +231,9 @@ const LoginPage = ({ onLogin, error, isLoading }) => {
                     strokeLinejoin="round"
                     d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
                   />
+                  {showPassword && (
+                    <path strokeLinecap="round" d="M3 3l18 18" />
+                  )}
                 </svg>
               </button>
             </div>
@@ -198,6 +292,8 @@ const LoginPage = ({ onLogin, error, isLoading }) => {
         <div className="grid grid-cols-2 gap-3 mb-6">
           <button
             type="button"
+            disabled={!onOAuthLogin || isLoading}
+            onClick={() => onOAuthLogin("google")}
             className="flex items-center justify-center gap-2 bg-[#1A1F2C] hover:bg-[#232938] border border-gray-700/50 text-white text-xs font-medium py-2.5 rounded-lg transition-colors"
           >
             <svg
@@ -229,6 +325,8 @@ const LoginPage = ({ onLogin, error, isLoading }) => {
           </button>
           <button
             type="button"
+            disabled={!onOAuthLogin || isLoading}
+            onClick={() => onOAuthLogin("discord")}
             className="flex items-center justify-center gap-2 bg-[#1A1F2C] hover:bg-[#232938] border border-gray-700/50 text-white text-xs font-medium py-2.5 rounded-lg transition-colors"
           >
             <svg
@@ -245,17 +343,25 @@ const LoginPage = ({ onLogin, error, isLoading }) => {
         </div>
 
         {/* Footer */}
-        <div className="text-center">
+        {canRegister && <div className="text-center">
           <p className="text-xs text-gray-400">
             Belum memiliki akun?{" "}
-            <a
-              href="#"
+            <button
+              type="button"
+              disabled={isLoading}
+              onClick={() => {
+                setRegistrationError("");
+                setShowPassword(false);
+                setShowRegistration(true);
+              }}
               className="text-white font-medium hover:text-indigo-400 transition-colors"
             >
               Daftar Gratis
-            </a>
+            </button>
           </p>
-        </div>
+        </div>}
+          </>
+        )}
       </div>
     </div>
   );

@@ -2,6 +2,69 @@ const bcrypt = require("bcrypt");
 const { createHash, randomBytes } = require("node:crypto");
 const pool = require("../config/database");
 
+async function register(req, res) {
+  const { name, email, password } = req.body ?? {};
+  const displayName = typeof name === "string" ? name.trim() : "";
+  const normalizedEmail =
+    typeof email === "string" ? email.trim().toLowerCase() : "";
+
+  if (!displayName || displayName.length > 80) {
+    return res.status(400).json({
+      success: false,
+      message: "Nama harus berisi 1–80 karakter.",
+    });
+  }
+  if (
+    normalizedEmail.length > 254 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Masukkan email yang valid.",
+    });
+  }
+  if (
+    typeof password !== "string" ||
+    password.length < 8 ||
+    Buffer.byteLength(password) > 72 ||
+    !password.trim()
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Kata sandi harus minimal 8 karakter dan maksimal 72 byte.",
+    });
+  }
+
+  try {
+    const passwordHash = await bcrypt.hash(password, 12);
+    const result = await pool.query(
+      `WITH new_user AS (
+         INSERT INTO auth_users (email, password_hash)
+         VALUES ($1, $2)
+         ON CONFLICT DO NOTHING
+         RETURNING id
+       )
+       INSERT INTO profiles (id, username, display_name)
+       SELECT id, 'user-' || id::text, $3 FROM new_user
+       RETURNING id`,
+      [normalizedEmail, passwordHash, displayName],
+    );
+    if (!result.rowCount) {
+      return res.status(409).json({
+        success: false,
+        message: "Email sudah terdaftar. Silakan masuk.",
+      });
+    }
+    return res.status(201).json({ success: true, email: normalizedEmail });
+  } catch (error) {
+    console.error("Pendaftaran gagal:", error.code || error.name);
+    return res.status(500).json({
+      success: false,
+      message: "Pendaftaran gagal. Coba lagi.",
+    });
+  }
+}
+
 async function login(req, res) {
   const { email, password } = req.body ?? {};
 
@@ -21,7 +84,7 @@ async function login(req, res) {
     const result = await pool.query(
       `SELECT id, email, password_hash, is_active
        FROM auth_users
-       WHERE email = $1
+       WHERE lower(btrim(email)) = $1
        LIMIT 1`,
       [email.trim().toLowerCase()],
     );
@@ -30,6 +93,7 @@ async function login(req, res) {
     if (
       !user ||
       !user.is_active ||
+      !user.password_hash ||
       !(await bcrypt.compare(password, user.password_hash))
     ) {
       return res.status(401).json({
@@ -113,4 +177,4 @@ async function logout(req, res) {
   }
 }
 
-module.exports = { login, logout };
+module.exports = { login, logout, register };

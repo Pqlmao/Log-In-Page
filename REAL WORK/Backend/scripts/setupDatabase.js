@@ -14,9 +14,14 @@ const pool = new Pool({
 });
 
 async function setupDatabase() {
-  const schemaPath = path.resolve(__dirname, "../../Database/schema.sql");
-  const schema = await fs.readFile(schemaPath, "utf8");
+  const databaseDir = path.resolve(__dirname, "../../Database");
+  const schema = await fs.readFile(path.join(databaseDir, "schema.sql"), "utf8");
+  const emailAuthMigration = await fs.readFile(
+    path.join(databaseDir, "migrations", "001_email_auth.sql"),
+    "utf8",
+  );
   await pool.query(schema);
+  await pool.query(emailAuthMigration);
 
   const email = (process.env.DEMO_EMAIL || "test@gmail.com")
     .trim()
@@ -33,7 +38,7 @@ async function setupDatabase() {
     const user = await client.query(
       `INSERT INTO auth_users (email, password_hash, is_active)
        VALUES ($1, $2, true)
-       ON CONFLICT (email) DO UPDATE
+       ON CONFLICT (lower(btrim(email))) DO UPDATE
        SET password_hash = EXCLUDED.password_hash, is_active = true
        RETURNING id`,
       [email, passwordHash],

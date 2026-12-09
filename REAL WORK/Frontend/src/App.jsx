@@ -1,17 +1,23 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import LoginPage from "./LoginPage";
 import HomePage from "./HomePage";
 import DetailPage from "./DetailPage";
 import RankingPage from "./RankingPage";
 import ProfilePage from "./ProfilePage";
-import { login, logout } from "./api";
+import { exchangeOAuth, login, logout } from "./api";
 
 const isDemoLogin = import.meta.env.VITE_DEMO_LOGIN === "true";
 const DEMO_EMAIL = "test@gmail.com";
 const DEMO_PASSWORD = "1234";
 const SESSION_KEY = "myplaylist-session";
-
 function App() {
+  const [oauthReturn] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const provider = params.get("provider");
+    const result = params.get("oauth");
+    if (isDemoLogin || !result || !["google", "discord"].includes(provider)) return null;
+    return { provider, result, label: provider === "google" ? "Google" : "Discord" };
+  });
   const [session, setSession] = useState(() => {
     try {
       return JSON.parse(sessionStorage.getItem(SESSION_KEY)) || null;
@@ -22,8 +28,41 @@ function App() {
   const [currentPage, setCurrentPage] = useState(() =>
     sessionStorage.getItem(SESSION_KEY) ? "home" : "login",
   );
-  const [loginError, setLoginError] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const [loginError, setLoginError] = useState(() => {
+    if (!oauthReturn || oauthReturn.result === "complete") return "";
+    const { result, label } = oauthReturn;
+    if (result === "account_conflict") {
+      return `Akun ${label} ini belum bisa digunakan. Jika email sudah terdaftar, gunakan metode masuk sebelumnya.`;
+    }
+    if (result === "unavailable") return `Login ${label} belum dikonfigurasi.`;
+    return `Login ${label} gagal atau dibatalkan. Coba lagi.`;
+  });
+  const [isLoading, setIsLoading] = useState(oauthReturn?.result === "complete");
+  const handledOAuthReturn = useRef(false);
+
+  useEffect(() => {
+    if (!oauthReturn || handledOAuthReturn.current) return;
+    const url = new URL(window.location.href);
+    handledOAuthReturn.current = true;
+    url.searchParams.delete("oauth");
+    url.searchParams.delete("provider");
+    window.history.replaceState(null, "", url);
+
+    if (oauthReturn.result !== "complete") return;
+    exchangeOAuth(oauthReturn.provider)
+      .then(({ token, user }) => {
+        storeSession({ token, user });
+        setCurrentPage("home");
+      })
+      .catch(() => setLoginError(`Login ${oauthReturn.label} gagal. Coba lagi.`))
+      .finally(() => setIsLoading(false));
+  }, [oauthReturn]);
+
+  function handleOAuthLogin(provider) {
+    const url = new URL(`/api/auth/${provider}/start`, window.location.origin);
+    if (import.meta.env.DEV && url.hostname === "127.0.0.1") url.hostname = "localhost";
+    window.location.assign(url);
+  }
 
   function storeSession(nextSession) {
     setSession(nextSession);
@@ -90,6 +129,8 @@ function App() {
           onLogin={handleLogin}
           error={loginError}
           isLoading={isLoading}
+          canRegister={!isDemoLogin}
+          onOAuthLogin={isDemoLogin ? undefined : handleOAuthLogin}
         />
       )}
 
