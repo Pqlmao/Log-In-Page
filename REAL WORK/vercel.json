@@ -16,15 +16,15 @@
   "routes": [
     {
       "src": "/api/(.*)",
-      "dest": "Backend/src/server.js"
+      "dest": "/Backend/src/server.js"
     },
     {
-      "src": "/(.\\..)",
-      "dest": "Frontend/$1"
+      "src": "/(assets/.*|[^/]+\\.[a-zA-Z0-9]+)",
+      "dest": "/Frontend/$1"
     },
     {
       "src": "/(.*)",
-      "dest": "Frontend/index.html"
+      "dest": "/Frontend/index.html"
     }
   ]
 }
